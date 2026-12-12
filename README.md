@@ -85,12 +85,15 @@ Once running, visit:
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
+| `/` | GET | The web page: paste a SMILES string or a name and see both readings |
+| `/api` | GET | Service information (what `/` returned before the web page) |
 | `/health` | GET | Basic health check |
 | `/api/v1/predict/smiles` | POST | Single compound prediction |
 | `/api/v1/predict/batch` | POST | Batch prediction |
 | `/api/v1/predict/sdf` | POST | SDF file upload |
 | `/api/v1/chemical/lookup/{name}` | GET | PubChem compound lookup |
 | `/api/v1/chemical/validate` | GET | SMILES validation |
+| `/api/v1/chemical/depict` | GET | 2D layout (atoms, bonds, ring centres) for drawing a molecule |
 
 ## Usage Examples
 

@@ -7,11 +7,26 @@ from ..core.config import get_settings, Settings
 from ..core.models import ChemicalLookupResponse, ErrorResponse
 from ..services.pubchem_client import create_pubchem_client
 from ..services.chemical_processor import create_chemical_processor
+from ..services.depiction import depict, MAX_HEAVY_ATOMS
 from ..core.exceptions import MavhirPubChemAPIError, MavhirInvalidSMILESError
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chemical", tags=["Chemical Lookup"])
+
+
+@router.get("/depict", response_model=Dict[str, Any])
+async def depict_molecule(
+    smiles: str = Query(..., min_length=1, max_length=500, description="SMILES string to lay out in 2D"),
+):
+    """Atom positions, bonds and ring centres for drawing a molecule; the web page draws its plate from this."""
+    layout = depict(smiles)
+    if layout is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Not a SMILES string that can be drawn (at most {MAX_HEAVY_ATOMS} heavy atoms)",
+        )
+    return {"success": True, "smiles": smiles, **layout}
 
 
 @router.get("/lookup/{query}", response_model=ChemicalLookupResponse)

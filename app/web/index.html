@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mavhir · Toxicity readings for any molecule</title>
+<meta name="description" content="Paste a structure or a name. Mavhir predicts Ames mutagenicity and rodent carcinogenicity, shows how sure it is, and where it's known to be wrong.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpolygon points='11,1.5 19.5,6.25 19.5,15.75 11,20.5 2.5,15.75 2.5,6.25' fill='none' stroke='%23111' stroke-width='2'/%3E%3Ccircle cx='11' cy='11' r='3.2' fill='%230E5E5A'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="nav wrap">
+  <a class="mark" href="/" aria-label="Mavhir, home">
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><polygon points="11,1.5 19.5,6.25 19.5,15.75 11,20.5 2.5,15.75 2.5,6.25" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="11" cy="11" r="3.2" fill="var(--teal)"/></svg>
+    <span>Mavhir</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#top" aria-current="page">Predict</a>
+    <a href="#card">Model card</a>
+    <a href="#api">API</a>
+    <a href="https://github.com/Ojochogwu866/Mavhir">GitHub ↗</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero wrap" id="top">
+  <div class="ask">
+    <p class="eyebrow">Toxicity · two readings · open model</p>
+    <h1><span>Read a molecule before you make it.</span> <span class="soft">Know where the reading stops.</span></h1>
+    <p class="lede">Paste a structure or a name. Mavhir predicts Ames mutagenicity and rodent carcinogenicity from about 550 molecular descriptors, and shows how sure it is, and where it’s known to be wrong.</p>
+    <form id="read" class="field" novalidate>
+      <label class="sr" for="q">SMILES or compound name</label>
+      <input id="q" name="q" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="SMILES or a name, e.g. aspirin" value="CN1C=NC2=C1C(=O)N(C(=O)N2C)C" aria-describedby="err">
+      <button type="submit"><span>Read</span><span class="key" aria-hidden="true">↵</span></button>
+    </form>
+    <p id="err" class="err" role="alert" hidden></p>
+    <div class="chips"><span class="eyebrow">Try</span>
+      <button type="button" data-example="caffeine">Caffeine</button>
+      <button type="button" data-example="aspirin">Aspirin</button>
+      <button type="button" data-example="paracetamol">Paracetamol</button>
+    </div>
+  </div>
+
+  <div class="instrument" id="instrument" aria-live="polite" aria-busy="false">
+    <div class="plate grid-bg">
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <div class="plate-head"><p class="plate-no">Plate 01</p><h2 id="name">Caffeine</h2></div>
+      <div class="stage" id="stage">
+        <svg id="mol" role="img" aria-labelledby="name"></svg>
+        <dl id="props" class="props"></dl>
+      </div>
+      <p class="plate-foot" id="foot"></p>
+      <div class="empty" id="empty" hidden><p class="plate-no">Plate 01</p><p>Nothing to read yet</p></div>
+    </div>
+    <div class="readings">
+      <div class="reading" id="ames"><div class="r-head"><span>Ames mutagenicity</span><span class="conf"></span></div><p class="r-value"><b class="num">–</b> <span class="verdict"></span></p><div class="scale" aria-hidden="true"><i class="track"></i><i class="fill"></i><i class="line"></i><i class="marker"></i></div></div>
+      <div class="reading" id="carc"><div class="r-head"><span>Carcinogenicity</span><span class="conf"></span></div><p class="r-value"><b class="num">–</b> <span class="verdict"></span></p><div class="scale" aria-hidden="true"><i class="track"></i><i class="fill"></i><i class="line"></i><i class="marker"></i></div></div>
+    </div>
+    <div class="honesty"><span>Held-out test · Ames 81.9% · Carcinogenicity 67.8% · 0.5 is the decision line</span><a href="#limits">Where it’s wrong →</a></div>
+  </div>
+</section>
+
+<section class="card wrap" id="card">
+  <div class="card-head">
+    <div><p class="eyebrow">02 · Model card</p><h2>What it learned from, <span class="soft">and where it falls short.</span></h2></div>
+    <p>Every figure here is from a test set the models never saw while training. Nothing is rounded up, and the weak results stay on the page.</p>
+  </div>
+  <div class="models">
+    <article class="model">
+      <p class="eyebrow">Model 01 · Random forest · 549 descriptors</p>
+      <h3>Ames mutagenicity</h3>
+      <p>6,506 compounds from the Hansen et al. (2009) benchmark, tested on the authors’ own held-out fold, so the result compares directly with published work.</p>
+      <p class="auc"><b>0.883</b> <span>AUC-ROC</span></p>
+      <div class="ruler" style="--at:76.6%" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="ruler-ends" aria-hidden="true"><span>0.5 · chance</span><span>1.0 · perfect</span></div>
+      <dl class="stats"><div><dt>Accuracy</dt><dd>81.9%</dd></div><div><dt>Precision</dt><dd>82.8%</dd></div><div><dt>Recall</dt><dd>81.1%</dd></div><div><dt>MCC</dt><dd>0.638</dd></div></dl>
+    </article>
+    <article class="model">
+      <p class="eyebrow">Model 02 · Gradient boosting · 552 descriptors</p>
+      <h3>Carcinogenicity</h3>
+      <p>1,447 compounds from the Carcinogenic Potency Database. A harder, noisier target: usable, but modest, and labelled that way.</p>
+      <p class="auc"><b>0.730</b> <span>AUC-ROC</span></p>
+      <div class="ruler" style="--at:46%" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="ruler-ends" aria-hidden="true"><span>0.5 · chance</span><span>1.0 · perfect</span></div>
+      <dl class="stats"><div><dt>Accuracy</dt><dd>67.8%</dd></div><div><dt>Precision</dt><dd>69.3%</dd></div><div><dt>Recall</dt><dd>69.9%</dd></div><div><dt>MCC</dt><dd>0.353</dd></div></dl>
+    </article>
+  </div>
+
+  <section class="plate2 grid-bg" id="limits" aria-labelledby="limits-h">
+    <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+    <div class="p2-head">
+      <div><p class="eyebrow red">Plate 02 · Where it’s wrong</p><h2 id="limits-h">A whole chemical class, kept out on purpose.</h2></div>
+      <p>To test whether the models generalise, one family of pesticides was left out of training entirely. On mutagenicity, every model called all 14 negative and missed both true positives. A third model written from scratch failed the same way, so this is a property of the problem, not of one implementation.</p>
+    </div>
+    <ul class="probe">
+      <li><span>Random forest</span><span class="dots" role="img" aria-label="12 negatives called correctly, 2 positives missed"></span><span class="miss">0 of 2 found</span></li>
+      <li><span>Graph neural network</span><span class="dots" role="img" aria-label="12 negatives called correctly, 2 positives missed"></span><span class="miss">0 of 2 found</span></li>
+      <li><span>Graph network, from scratch</span><span class="dots" role="img" aria-label="12 negatives called correctly, 2 positives missed"></span><span class="miss">0 of 2 found</span></li>
+    </ul>
+    <p class="legend"><span><i class="dot"></i>Negative, called correctly</span><span><i class="dot miss"></i>Positive, missed</span><span>Ames probe set · n = 14 · 12 negative, 2 positive</span></p>
+  </section>
+
+  <section class="api" id="api">
+    <div>
+      <p class="eyebrow">03 · API</p>
+      <h2>The same readings, from code.</h2>
+      <p>One compound, up to a thousand in a batch, or an SDF file. Open source, so every number above can be rebuilt from the repository.</p>
+      <p class="links"><a href="/docs">API reference →</a><a href="https://github.com/Ojochogwu866/Mavhir">Source on GitHub ↗</a></p>
+    </div>
+    <pre><code><span class="mute">$</span> curl -X POST https://mavhir.ojochogwu.dev/api/v1/predict/smiles \
+    -H 'Content-Type: application/json' \
+    -d '{"smiles": "CN1C=NC2=C1C(=O)N(C(=O)N2C)C"}'</code></pre>
+  </section>
+</section>
+</main>
+
+<footer class="foot wrap"><span>Mavhir · open source under MIT</span><span>A model reading, not a test result. Confirm with an assay before acting on it.</span><a href="https://research.ojochogwu.dev">Dickson Ojochogwu’s research ↗</a></footer>
+</body>
+</html>

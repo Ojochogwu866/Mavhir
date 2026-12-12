@@ -5,7 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse
+from pathlib import Path
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -314,10 +316,18 @@ def _register_routes(app: FastAPI) -> None:
     app.include_router(chemical.router, prefix=settings.api_v1_prefix)
     app.include_router(predict.router, prefix=settings.api_v1_prefix)
 
-    @app.get("/", tags=["Root"])
+    web = Path(__file__).parent / "web"
+    app.mount("/static", StaticFiles(directory=web), name="static")
+
+    @app.get("/", include_in_schema=False)
+    async def page():
+        """The predictor page."""
+        return FileResponse(web / "index.html")
+
+    @app.get("/api", tags=["Root"])
     @limiter.limit("10/minute")
     async def root(request: Request):
-        """Root endpoint with API information."""
+        """Service information (was at / before the web page)."""
         return {
             "service": "Mavhir",
             "description": "Advanced Toxicity Prediction API",
