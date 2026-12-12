@@ -368,6 +368,7 @@ class BatchResultItem(BaseModel):
     )
     error: Optional[str] = Field(None, description="Error message if processing failed")
     success: bool = Field(description="Whether this item was processed successfully")
+    name: Optional[str] = Field(None, description="Record name, for compounds read from an SDF file")
 
 
 class BatchPredictionSummary(BaseModel):

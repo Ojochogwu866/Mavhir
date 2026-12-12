@@ -199,6 +199,88 @@ function drawPlate(layout, props, animate = true) {
   });
 }
 
+// Batch from an SDF: every record stays in the list in file order; ones that couldn't be read are marked.
+const sdf = $("sdf"), batch = $("batch");
+let batchRows = [], batchFile = "";
+
+function miniReading(p, yes, label) {
+  const div = document.createElement("div");
+  div.className = "mini";
+  div.dataset.label = label;
+  if (!p) { div.textContent = "–"; return div; }
+  const positive = p.prediction === yes;
+  div.classList.add(p.confidence, positive ? "positive" : "negative");
+  const b = document.createElement("b");
+  b.textContent = p.probability.toFixed(2);
+  const scale = document.createElement("div");
+  scale.className = "scale";
+  scale.setAttribute("aria-hidden", "true");
+  scale.style.setProperty("--p", `${(p.probability * 100).toFixed(1)}%`);
+  for (const c of ["track", "fill", "line", "marker"]) scale.append(Object.assign(document.createElement("i"), { className: c }));
+  div.setAttribute("aria-label", `${p.probability.toFixed(2)}, ${positive ? "positive" : "negative"}, ${p.confidence} confidence`);
+  div.append(b, scale);
+  return div;
+}
+
+function showBatch(results) {
+  const rows = $("b-rows");
+  rows.replaceChildren();
+  batchRows = results.map((r, i) => {
+    const preds = r.result && r.result.predictions;
+    const li = document.createElement("li");
+    const idx = Object.assign(document.createElement("span"), { className: "b-i", textContent: String(i + 1) });
+    const name = document.createElement("div");
+    name.className = "b-name";
+    const title = Object.assign(document.createElement("b"), { textContent: (r.name || `compound_${i + 1}`).replace(/^compound_(\d+)$/, "Compound $1") });
+    const code = document.createElement("code");
+    if (r.success && preds) code.textContent = r.result.canonical_smiles || r.input_smiles;
+    else { code.textContent = "Couldn’t read this record · no valid structure"; code.className = "bad"; }
+    name.append(title, code);
+    li.append(idx, name);
+    if (r.success && preds) li.append(miniReading(preds.ames_mutagenicity, "mutagenic", "Ames"), miniReading(preds.carcinogenicity, "carcinogenic", "Carc."));
+    else li.append(Object.assign(document.createElement("span"), { className: "skipped", textContent: "Skipped" }));
+    rows.append(li);
+    return { name: title.textContent, smiles: r.success ? code.textContent : "", ames: preds && preds.ames_mutagenicity, carc: preds && preds.carcinogenicity };
+  });
+  const read = batchRows.filter((r) => r.ames || r.carc).length;
+  const flagged = batchRows.filter((r) => (r.ames && r.ames.prediction === "mutagenic") || (r.carc && r.carc.prediction === "carcinogenic")).length;
+  const sum = $("b-sum");
+  sum.replaceChildren(`${results.length} records · ${read} read · `);
+  sum.append(Object.assign(document.createElement("span"), { className: flagged ? "flag" : "", textContent: `${flagged} flagged` }));
+  sum.append(` · ${results.length - read} skipped`);
+  $("b-file").textContent = `Batch · ${batchFile}`;
+  batch.hidden = false;
+  batch.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+
+sdf.addEventListener("change", async () => {
+  const file = sdf.files[0];
+  if (!file) return;
+  batchFile = file.name;
+  showError("");
+  const body = new FormData();
+  body.append("file", file);
+  try {
+    const res = await getJSON(`${API}/predict/sdf`, { method: "POST", body });
+    if (!res.ok || !res.body.results) throw fail((res.body.error && res.body.error.message) || "That file couldn’t be read as an SDF.");
+    showBatch(res.body.results);
+  } catch (e) {
+    showError(e.shown ? e.message : "Something went wrong reaching Mavhir. Try again in a minute.");
+  } finally {
+    sdf.value = "";
+  }
+});
+$("b-again").addEventListener("click", () => sdf.click());
+$("b-csv").addEventListener("click", () => {
+  const cell = (v) => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const reading = (p) => (p ? [p.prediction, p.probability.toFixed(3), p.confidence] : ["", "", ""]);
+  const lines = [["name", "smiles", "ames_prediction", "ames_probability", "ames_confidence", "carcinogenicity_prediction", "carcinogenicity_probability", "carcinogenicity_confidence"]]
+    .concat(batchRows.map((r) => [r.name, r.smiles, ...reading(r.ames), ...reading(r.carc)]));
+  const url = URL.createObjectURL(new Blob([lines.map((l) => l.map(cell).join(",")).join("\n")], { type: "text/csv" }));
+  Object.assign(document.createElement("a"), { href: url, download: batchFile.replace(/\.(sdf|mol)$/i, "") + "-mavhir.csv" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
 form.addEventListener("submit", (e) => { e.preventDefault(); read(input.value); });
 document.querySelectorAll("[data-example]").forEach((b) => b.addEventListener("click", () => {
   const ex = EXAMPLES[b.dataset.example];

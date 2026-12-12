@@ -247,23 +247,46 @@ async def predict_sdf(
                 detail=f"SDF contains {len(smiles_list)} compounds, exceeds maximum {settings.max_batch_size}",
             )
 
+        readable = [(i, smiles) for i, (smiles, _) in enumerate(smiles_list) if smiles]
+        if not readable:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No readable structures in this file",
+            )
+
         batch_request = BatchPredictionRequest(
-            smiles_list=[smiles for smiles, _ in smiles_list],
+            smiles_list=[smiles for _, smiles in readable],
             endpoints=endpoints,
             include_descriptors=include_descriptors,
             include_properties=include_properties,
             fail_on_error=False,
         )
 
-        # Process batch
-        logger.info(f"Processing SDF file with {len(smiles_list)} compounds")
+        logger.info(f"Processing SDF file with {len(readable)} of {len(smiles_list)} records readable")
         batch_response = await predict_batch(batch_request, settings)
 
-        for i, (result, (_, name)) in enumerate(
-            zip(batch_response.results, smiles_list)
-        ):
-            if result.result and name:
-                pass
+        # Put every record back in file order with its name; unreadable records stay, marked as failed.
+        by_position = {i: item for (i, _), item in zip(readable, batch_response.results)}
+        results = []
+        for i, (_, name) in enumerate(smiles_list):
+            item = by_position.get(i)
+            if item is None:
+                item = BatchResultItem(
+                    index=i, input_smiles="", result=None, success=False,
+                    error="Couldn't read this record: no valid structure",
+                )
+            else:
+                item.index = i
+            item.name = name
+            results.append(item)
+        successful = sum(1 for r in results if r.success)
+        batch_response.results = results
+        batch_response.summary = BatchPredictionSummary(
+            total_compounds=len(results),
+            successful=successful,
+            failed=len(results) - successful,
+            success_rate=round(100 * successful / len(results), 1),
+        )
 
         return batch_response
 
@@ -412,43 +435,39 @@ def _parse_sdf_content(content: str) -> List[tuple]:
         supplier = Chem.SDMolSupplier()
         supplier.SetData(content)
 
-        compound_count = 0
-        for mol in supplier:
-            if mol is not None:
-                try:
-                    name = None
-                    if mol.HasProp("_Name"):
-                        name = mol.GetProp("_Name")
-                    elif mol.HasProp("NAME"):
-                        name = mol.GetProp("NAME")
-                    elif mol.HasProp("Title"):
-                        name = mol.GetProp("Title")
-                    else:
-                        name = f"compound_{compound_count + 1}"
+        # Every record is kept in order; one that can't be read is (None, name) so the caller can report it.
+        for position, mol in enumerate(supplier):
+            default = f"compound_{position + 1}"
+            if mol is None:
+                logger.warning(f"Failed to parse molecule at index {position}")
+                results.append((None, default))
+                continue
+            try:
+                name = None
+                for prop in ("_Name", "NAME", "Title"):
+                    if mol.HasProp(prop) and mol.GetProp(prop).strip():
+                        name = mol.GetProp(prop).strip()
+                        break
+                smiles = Chem.MolToSmiles(mol, canonical=True)
+                results.append((smiles if smiles and smiles.strip() else None, name or default))
+            except Exception as e:
+                logger.warning(f"Failed to process molecule {position}: {e}")
+                results.append((None, default))
 
-                    smiles = Chem.MolToSmiles(mol, canonical=True)
-
-                    if smiles and smiles.strip():
-                        results.append((smiles, name))
-                        compound_count += 1
-
-                except Exception as e:
-                    logger.warning(f"Failed to process molecule {compound_count}: {e}")
-                    continue
-            else:
-                logger.warning(f"Failed to parse molecule at index {compound_count}")
-
-        if not results:
+        if not any(smiles for smiles, _ in results):
             lines = content.strip().split("\n")
+            fallback = []
             for i, line in enumerate(lines):
                 line = line.strip()
                 if line and not line.startswith("#") and not line.startswith(">"):
                     try:
                         mol = Chem.MolFromSmiles(line)
                         if mol is not None:
-                            results.append((line, f"compound_{i+1}"))
-                    except:
+                            fallback.append((line, f"compound_{i+1}"))
+                    except Exception:
                         continue
+            if fallback:
+                results = fallback
 
         logger.info(f"Successfully parsed {len(results)} compounds from SDF")
         return results
